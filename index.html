@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"
+      content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no"
     />
     <title>Bike Brawl • Multiplayer Moto Combat</title>
     <link rel="stylesheet" href="style.css" />
@@ -64,6 +64,7 @@
       <div id="board"></div>
       <div id="clock"></div>
       <div id="top">
+        <button id="camMobile" aria-label="Change camera">Cam</button>
         <button id="mute" aria-label="Toggle sound">
           <img src="volume-2.svg" /></button
         ><button id="exit">Exit</button>
@@ -72,7 +73,21 @@
       <div id="notice"></div>
       <div id="speed"></div>
       <div id="power"></div>
-      <div id="touch"></div>
+      <div id="touch" aria-label="Ride controls">
+        <div class="drive">
+          <button data-key="1" aria-label="Forward"><span></span></button>
+          <button data-key="2" aria-label="Reverse"><span></span></button>
+        </div>
+        <div class="combat">
+          <button data-key="32" aria-label="Kick left">Kick L</button>
+          <button data-key="16" aria-label="Fire or use ability">Fire</button>
+          <button data-key="64" aria-label="Kick right">Kick R</button>
+        </div>
+        <div class="steer">
+          <button data-key="4" aria-label="Steer left"><span></span></button>
+          <button data-key="8" aria-label="Steer right"><span></span></button>
+        </div>
+      </div>
     </section>
     <dialog id="dialog"></dialog>
     <script src="peerjs.min.js"></script>
