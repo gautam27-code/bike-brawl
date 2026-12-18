@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"
+    />
+    <title>Bike Brawl • Multiplayer Moto Combat</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="bike.svg" />
+    <link rel="preload" href="model0.glb" as="fetch" crossorigin />
+    <link rel="preload" href="model10.glb" as="fetch" crossorigin />
+  </head>
+  <body>
+    <section id="home">
+      <div id="studio" aria-label="3D garage. Drag to rotate."></div>
+      <header>
+        <div class="status"><i></i> SYSTEM ONLINE</div>
+        <span></span>
+        <button id="help">
+          <img src="gamepad-2.svg" /> <span>How to play</span>
+        </button>
+        <button id="sound" aria-label="Sound">
+          <img src="volume-2.svg" />
+        </button>
+        <button id="full" aria-label="Full screen">
+          <img src="expand.svg" />
+        </button>
+      </header>
+      <main>
+        <div class="logo" aria-label="Bike Brawl">
+          <div>BIKE</div>
+          <div>BRAWL</div>
+        </div>
+        <label class="name"
+          ><img src="user-round.svg" /><input
+            id="nickname"
+            maxlength="14"
+            value="Rider"
+            aria-label="Rider name"
+            placeholder="Rider name" /><img src="pencil.svg"
+        /></label>
+        <button class="action yellow" id="online">
+          <img src="globe.svg" />Play online<img src="chevron-right.svg" />
+        </button>
+        <button class="action purple" id="create">
+          <img src="plus.svg" />Create room<img src="chevron-right.svg" />
+        </button>
+        <button class="action purple" id="join">
+          <img src="log-in.svg" />Join room<img src="chevron-right.svg" />
+        </button>
+      </main>
+      <footer>
+        <div>
+          <small>YOUR BIKE</small><strong id="model">Ninja ZX-10R</strong>
+        </div>
+        <button id="garage"><img src="wrench.svg" /> Garage</button>
+      </footer>
+    </section>
+    <section id="game" hidden>
+      <div id="view"></div>
+      <div id="tags"></div>
+      <div id="board"></div>
+      <div id="clock"></div>
+      <div id="top">
+        <button id="mute" aria-label="Toggle sound">
+          <img src="volume-2.svg" /></button
+        ><button id="exit">Exit</button>
+      </div>
+      <canvas id="radar" width="180" height="180"></canvas>
+      <div id="notice"></div>
+      <div id="speed"></div>
+      <div id="power"></div>
+      <div id="touch"></div>
+    </section>
+    <dialog id="dialog"></dialog>
+    <script src="peerjs.min.js"></script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

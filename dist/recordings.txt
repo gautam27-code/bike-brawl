@@ -1,0 +1,14 @@
+Motorcycle audio sources in garage order. All excerpts filtered, normalized, crossfaded and looped. CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+0 KawasakiZX6RStart.wav Sclolex https://freesound.org/people/Sclolex/sounds/211668/
+1 hayabusa1.aif Heigh-hoo https://freesound.org/people/Heigh-hoo/sounds/49326/
+2 bull1.mp3 ashimda https://freesound.org/people/ashimda/sounds/159326/
+3 Vehicles, Motorcycle, Royal Enfield - Continental GT 650_take 2 sementesonora https://freesound.org/people/sementesonora/sounds/825379/
+4 bike firing.mp3 rsn267 https://freesound.org/people/rsn267/sounds/274089/
+5 motorcycle dirt bike motocross start idle, rev, stop, kick start, false start, drive off pull away pull up stop.wav kyles https://freesound.org/people/kyles/sounds/450034/
+6 Motorcycle_Yamaha_Tenere_250CC_Enduro_Idle.wav Singular_Estudio https://freesound.org/people/Singular_Estudio/sounds/510231/
+7 Single cylinder motorcycle exhaust through contact mics richwise https://freesound.org/people/richwise/sounds/517605/
+8 350cc  bike firing.mp3 rsn267 https://freesound.org/people/rsn267/sounds/274962/
+9 Ducati Panigale V4.wav rsn267 https://freesound.org/people/rsn267/sounds/584115/
+
+Hindi speech synthesized from the game's dialogue with Piper hi_IN-pratham-medium by PravalX. https://huggingface.co/rhasspy/piper-voices/tree/main/hi/hi_IN/pratham/medium
+The model card lists the training dataset as CC BY-NC-SA 4.0. No model or training data included.
