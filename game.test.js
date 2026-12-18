@@ -156,6 +156,7 @@ test("eight riders spawn separately and contact preserves clearance", () => {
   let [a, b] = riders;
   b.x = a.x;
   b.z = a.z;
+  b.y = a.y; // Random spawn points can be on different road levels.
   g.tick(1 / 60);
   assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 1.25);
 });
@@ -316,4 +317,90 @@ test("Ten unique pairs of recorded loops and seventeen distinct Hindi lines are 
     }
   for (let i = 0; i < 17; i++) await check("hindi" + i + ".mp3");
   assert.equal(seen.size, 37);
+});
+
+import { phoneDisplay, touchControls } from "./dist/mobile.js";
+test("mobile screen locks on entry, releases on exit and keeps fallback when denied", async () => {
+  let current = false,
+    locked = false;
+  const game = {
+    classList: {
+      toggle(name, value) {
+        assert.equal(name, "mobile");
+        current = value;
+      },
+    },
+  };
+  const doc = {
+    documentElement: {
+      async requestFullscreen() {
+        doc.fullscreenElement = this;
+      },
+    },
+    async exitFullscreen() {
+      doc.fullscreenElement = null;
+    },
+  };
+  const orientation = {
+    async lock(value) {
+      assert.equal(value, "landscape");
+      locked = true;
+    },
+    unlock() {
+      locked = false;
+    },
+  };
+  const display = phoneDisplay(game, doc, { orientation }, () => true);
+  await display.enter();
+  assert.ok(current && locked && doc.fullscreenElement);
+  display.exit();
+  assert.ok(!locked && !doc.fullscreenElement);
+  doc.documentElement.requestFullscreen = async () => {
+    throw Error("Denied");
+  };
+  orientation.lock = async () => {
+    throw Error("Unavailable");
+  };
+  await display.enter();
+  assert.ok(current && !locked && !doc.fullscreenElement);
+  display.exit();
+  await phoneDisplay(game, doc, { orientation }, () => false).enter();
+  assert.equal(current, false);
+});
+test("two thumbs can accelerate and steer while firing and release independently", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile("dist/index.html", "utf8");
+  const buttons = [...html.matchAll(/data-key="(\d+)"/g)].map((m) => ({
+    dataset: { key: m[1] },
+    setPointerCapture() {},
+    classList: { add() {}, remove() {} },
+  }));
+  assert.deepEqual(
+    buttons.map((b) => +b.dataset.key),
+    [1, 2, 32, 16, 64, 4, 8],
+  );
+  const [gas, back, , fire, , left, right] = buttons;
+  let keys = 0;
+  const reset = touchControls(
+    { querySelectorAll: () => buttons },
+    (k, down) => {
+      keys = down ? keys | k : keys & ~k;
+    },
+  );
+  const tap = (b, id) =>
+    b.onpointerdown({ pointerId: id, button: 0, preventDefault() {} });
+  tap(gas, 1);
+  tap(right, 2);
+  tap(fire, 3);
+  assert.equal(keys, 25);
+  fire.onpointerup({ pointerId: 3 });
+  right.onpointercancel({ pointerId: 2 });
+  assert.equal(keys, 1);
+  gas.onlostpointercapture({ pointerId: 1 });
+  assert.equal(keys, 0);
+  tap(left, 4);
+  tap(back, 5);
+  assert.equal(keys, 6);
+  reset();
+  assert.equal(keys, 0);
 });

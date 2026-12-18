@@ -1,3 +1,4 @@
+import { phoneDisplay, touchControls } from "./mobile.js";
 import { bikes, colors, items, icons, maps, layout } from "./world.js";
 import { asset } from "./assets.js";
 import { showroom } from "./showroom.js";
@@ -144,7 +145,10 @@ on("join", () => {
   };
 });
 on("online", () => play("online"));
+const display = phoneDisplay($("game"));
 function leave() {
+  releaseTouches();
+  display.exit();
   token++;
   net?.stop();
   net = null;
@@ -160,6 +164,7 @@ function leave() {
 }
 on("exit", leave);
 async function play(mode, code) {
+  display.enter();
   audio.init();
   const motorReady = audio.preloadEngine(opts.bike);
   opts.name = $("nickname").value.trim() || "Rider";
@@ -348,7 +353,9 @@ function hud() {
         esc(items[me.item]) +
         " × " +
         Number(me.ammo)) +
-    "<br><small>Q / E · KICK " +
+    ($("game").classList.contains("mobile")
+      ? "<br><small>KICK "
+      : "<br><small>Q / E · KICK ") +
     (me.kick ? Math.ceil(me.kick) + "s" : "READY") +
     "</small>";
   let c = $("radar").getContext("2d");
@@ -434,18 +441,13 @@ window.onkeydown = (e) => {
 window.onkeyup = (e) => {
   if (codes[e.code]) input(codes[e.code], false);
 };
+const releaseTouches = touchControls($("touch"), input);
+on("camMobile", () => input(128, true));
 window.onblur = () => {
+  releaseTouches();
   keys = 0;
   net?.send(0);
 };
-["◀", "▶", "Kick L", "Kick R", "Cam", "Fire", "▼", "▲"].forEach((label, i) => {
-  let b = document.createElement("button"),
-    k = [4, 8, 32, 64, 128, 16, 2, 1][i];
-  b.textContent = label;
-  b.onpointerdown = (e) => {
-    b.setPointerCapture(e.pointerId);
-    input(k, true);
-  };
-  b.onlostpointercapture = () => input(k, false);
-  $("touch").append(b);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) window.onblur();
 });
