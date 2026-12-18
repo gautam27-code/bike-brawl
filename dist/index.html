@@ -18,7 +18,9 @@
       <header>
         <div class="status"><i></i> SYSTEM ONLINE</div>
         <span></span>
-        <button id="help">
+        <button id="settings" aria-label="Graphics settings">
+          <img src="settings.svg" /></button
+        ><button id="help">
           <img src="gamepad-2.svg" /> <span>How to play</span>
         </button>
         <button id="sound" aria-label="Sound">
@@ -71,13 +73,17 @@
       </div>
       <canvas id="radar" width="180" height="180"></canvas>
       <div id="notice"></div>
+      <div id="feed"></div>
       <div id="speed"></div>
       <div id="power"></div>
+      <div id="charge"></div>
       <div id="touch" aria-label="Ride controls">
         <div class="drive">
           <button data-key="1" aria-label="Forward"><span></span></button>
           <button data-key="2" aria-label="Reverse"><span></span></button>
         </div>
+        <button id="ultimate" data-key="256"></button
+        ><button id="stunt" data-key="512">Trick</button>
         <div class="combat">
           <button data-key="32" aria-label="Kick left">Kick L</button>
           <button data-key="16" aria-label="Fire or use ability">Fire</button>

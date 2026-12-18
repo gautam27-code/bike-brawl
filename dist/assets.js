@@ -52,9 +52,11 @@ function racePatch() {
   decal.anisotropy = 4;
   return decal;
 }
-function paint(source, color, cloth = false, wheel = null) {
+function paint(source, color, cloth = false, wheel = null, style = {}) {
   let m = source.clone();
   m.onBeforeCompile = (shader) => {
+    shader.uniforms.helmetTint = { value: new T.Color(style.helmet || color) };
+    shader.uniforms.decalMode = { value: style.decal || 0 };
     shader.uniforms.patchTex = { value: racePatch() };
     shader.uniforms.axleData = { value: wheel?.axles || new T.Vector3() };
     shader.uniforms.spin = wheel?.spin || { value: 0 };
@@ -67,7 +69,7 @@ function paint(source, color, cloth = false, wheel = null) {
         "#include <begin_vertex>\n garment=position;",
       );
     shader.fragmentShader =
-      "uniform sampler2D patchTex;uniform vec3 axleData;uniform float spin;uniform vec3 livery;uniform float isSuit; varying vec3 garment;\n" +
+      "uniform vec3 helmetTint;uniform float decalMode;uniform sampler2D patchTex;uniform vec3 axleData;uniform float spin;uniform vec3 livery;uniform float isSuit; varying vec3 garment;\n" +
       shader.fragmentShader.replace(
         "#include <map_fragment>",
         `
@@ -126,7 +128,12 @@ function paint(source, color, cloth = false, wheel = null) {
         "#include <roughnessmap_fragment>",
         `
   #include <roughnessmap_fragment>
-  float helmet=smoothstep(.569,.61,garment.y)*isSuit;
+  if(isSuit<.5&&decalMode>.5){
+ float stripe=abs(fract((garment.y+garment.z*.45)*4.)-.5);
+ float ink=decalMode<1.5?1.-smoothstep(.045,.068,stripe):step(.5,fract(10.*garment.y+floor(20.*garment.z)*.5));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86),ink*mask*.82);
+ }
+ float helmet=smoothstep(.569,.61,garment.y)*isSuit;
   float visor=helmet*smoothstep(.055,.096,garment.z)*smoothstep(.698,.728,garment.y)*(1.-smoothstep(.8,.832,garment.y));
   if(isSuit>.5){
 
@@ -136,7 +143,7 @@ function paint(source, color, cloth = false, wheel = null) {
  roughnessFactor=mix(.475+.095*bend*fold+.053*weave,.17,helmet)-.074*visor;
  diffuseColor.rgb*=1.+bend*fold*.21;
 
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.006,.012,.019),visor*.85);
+   diffuseColor.rgb=mix(diffuseColor.rgb,helmetTint*.49,helmet*mask);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.006,.012,.019),visor*.85);
    float dots=sin(garment.x*685.)*sin(garment.y*690.);
    diffuseColor.rgb*=1.+dots*.08*(1.-helmet)*(1.-smoothstep(.001,.006,fwidth(garment.y)));
   }else{
@@ -224,7 +231,7 @@ const grips = [
   [0.37, 1.25, 0.29],
   [0.36, 1.09, 0.41],
 ];
-export function motor(src, n, color) {
+export function motor(src, n, color, style) {
   let h = heights[n],
     bb = src.geometry.boundingBox;
   let axles = [-1, 1].map((sign) => {
@@ -251,7 +258,7 @@ export function motor(src, n, color) {
         r = Math.hypot((y - axles[k].y) * h, (z - axles[k].z) * 1.12);
       return [0, 1 + k, Math.abs(x) < 0.118 && r < 0.281 && r > 0.073 ? 1 : 0];
     },
-    paint(src.material, color, false, wheel),
+    paint(src.material, color, false, wheel, style),
   );
   bike.mesh.scale.set(1, h, 1.12);
 
@@ -279,7 +286,7 @@ export function motor(src, n, color) {
   };
   return bike;
 }
-export function pilot(src, bike, n, color) {
+export function pilot(src, bike, n, color, style) {
   let base = V(0, -0.074, 0),
     neck = V(0, 0.562, 0.005),
     origins = [base, neck];
@@ -309,7 +316,7 @@ export function pilot(src, bike, n, color) {
       if (y > -0.684) return [k + 4, k + 3, smooth(y, -0.55, -0.41)];
       return [k + 5, k + 4, smooth(y, -0.883, -0.766)];
     },
-    paint(src.material, color, true),
+    paint(src.material, color, true, null, style),
   );
   const b = person.bones;
   tailor(person);

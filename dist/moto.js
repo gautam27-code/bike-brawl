@@ -337,8 +337,8 @@ export function model(scene, p, garage = false) {
       : Promise.all([asset(n), asset(10)])
           .then(([src, suitSrc]) => {
             if (disposed) return;
-            bike = motor(src, n, p.color);
-            person = pilot(suitSrc, bike, n, p.color);
+            bike = motor(src, n, p.color, p);
+            person = pilot(suitSrc, bike, n, p.color, p);
             pose = person.pose;
             pose(0, 0, 0, 0, 0);
             frame.visible =
@@ -518,7 +518,7 @@ export function model(scene, p, garage = false) {
       0.088,
     );
     nozzles.push(group(frame, 0.231 * i, 0.587, -1.002));
-    if (!garage) trails.push(trail(scene, p.color));
+    if (!garage) trails.push(trail(scene, p.neon || p.color));
     rod(
       frame,
       carbon,
@@ -672,11 +672,17 @@ export function model(scene, p, garage = false) {
           (0.106 + 0.527 * Math.sqrt(speed)) *
           (1 - 0.74 * Math.sin(phase * PI));
       body.rotation.z = roll + q.hit * 0.42 * Math.sin(performance.now() / 32);
-      body.position.y = 0.32 * (1 - Math.cos(roll));
+      body.position.y =
+        0.32 * (1 - Math.cos(roll)) +
+        Math.abs(q.lift || 0) * 0.66 -
+        Math.min(0.055, Math.abs(q.load || 0));
+      body.rotation.y = -(q.slip || 0) * 0.33;
       body.rotation.x +=
         ((q.air
           ? clamp(-q.vy * 0.024, -0.35, 0.35)
-          : clamp(q.pitch || 0, -0.32, 0.32)) -
+          : clamp(q.pitch || 0, -0.32, 0.32) +
+            (q.lift || 0) +
+            clamp(q.load || 0, -0.07, 0.07)) -
           body.rotation.x) *
         (1 - Math.exp(-15 * dt));
       bike?.step(q.v, turn, dt);
@@ -685,7 +691,7 @@ export function model(scene, p, garage = false) {
       rear.hub.rotation.x += (q.v * dt) / 0.334;
       let swing = Math.sin(q.slash * 7.85);
       pose(turn, speed, phase, side, swing);
-      shield.visible = !!(q.guard || q.ice);
+      shield.visible = !!(q.guard || q.ice || q.reflect || q.ghost);
       gun.visible = q.item === 4;
       sword.visible = q.item === 5 || !!q.slash;
       sword.rotation.z = -0.32 - swing * 1.54;
@@ -695,7 +701,7 @@ export function model(scene, p, garage = false) {
           nozzles[i].getWorldPosition(V()),
           cam,
           dt,
-          q.dead ? 0 : q.v,
+          q.dead || (q.bike === 0 && q.special) ? 0 : q.v,
           q.boost,
         ),
       );

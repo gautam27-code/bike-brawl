@@ -1,3 +1,4 @@
+import { snapshot } from "./snapshot.js";
 import { room } from "./world.js";
 export function connect(opts, receive, error) {
   let done = false,
@@ -39,7 +40,7 @@ export function connect(opts, receive, error) {
       let p;
       c.on("data", (o) => {
         if (p) {
-          p.tap |= o & ~p.keys & 112;
+          p.tap |= o & ~p.keys & 368;
           p.keys = o | 0;
           return;
         }
@@ -55,14 +56,14 @@ export function connect(opts, receive, error) {
     });
     loop = setInterval(() => {
       for (let i = 0; i < 3; i++) g.tick(1 / 60);
-      let s = g.state();
+      let s = links.size ? snapshot(g.state()) : g.state();
       for (let c of links.keys()) if (c.open && c.bufferSize < 4) c.send(s);
       accept(structuredClone(s));
       if (!s.remaining) clearInterval(loop);
     }, 50);
   }
   function start() {
-    let prefix = "bikebrawl-6b24083b-v6-",
+    let prefix = "bikebrawl-6b24083b-v7-",
       online = opts.mode === "online",
       join = opts.mode === "join";
     let code = join
@@ -133,7 +134,7 @@ export function connect(opts, receive, error) {
     stop,
     send(k) {
       if (local) {
-        local.tap |= k & ~local.keys & 112;
+        local.tap |= k & ~local.keys & 368;
         local.keys = k;
       } else if (remote?.open) remote.send(k);
       else if (ws?.readyState === 1) ws.send(String(k));

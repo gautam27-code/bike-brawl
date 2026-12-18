@@ -1,3 +1,6 @@
+import { ride } from "./riding.js";
+import { district } from "./district.js";
+import { atmosphere } from "./atmosphere.js";
 import { lens } from "./cinema.js";
 import { effects } from "./effects.js";
 import * as T from "./three.js";
@@ -119,7 +122,35 @@ export async function preview(el, p) {
     0,
     cam,
   );
-  renderer.render(s, cam);
+  let angle = Math.atan2(2.54, 1.27),
+    start = null;
+  el.style.touchAction = "none";
+  el.onpointerdown = (e) => {
+    el.setPointerCapture(e.pointerId);
+    start = e.clientX;
+  };
+  el.onpointermove = (e) => {
+    if (start !== null) {
+      angle -= (e.clientX - start) * 0.016;
+      start = e.clientX;
+    }
+  };
+  el.onlostpointercapture = () => (start = null);
+  function inspect() {
+    if (
+      m !== currentPreview ||
+      !el.isConnected ||
+      !el.closest("dialog")?.open ||
+      renderer.domElement.parentNode !== el
+    )
+      return;
+    if (start === null) angle += 0.002;
+    cam.position.set(2.88 * Math.sin(angle), 1.29, 2.88 * Math.cos(angle));
+    cam.lookAt(0, 0.94, 0);
+    renderer.render(s, cam);
+    requestAnimationFrame(inspect);
+  }
+  inspect();
 }
 function arena(s, map) {
   let { roads, ramps, boxes } = layout(map);
@@ -178,10 +209,12 @@ function arena(s, map) {
     part(s, mat, -b.x, 1.35, b.z, 1.18, 1.18, 1.18, "box", 0.12),
   );
 }
-export function scene(el, map) {
+export function scene(el, map, options = {}) {
   let { s, cam, size, sun } = setup(el),
     boxes = arena(s, map),
+    scenery = district(s, map),
     models = new Map(),
+    clones = new Map(),
     shots = [],
     fx = effects(s);
   for (let c of [black, metal])
@@ -194,19 +227,31 @@ export function scene(el, map) {
           roughness: 0.35,
         }),
       );
-  const film = lens(renderer, false, map);
+  const preset = Math.max(
+    0,
+    ["Low", "Medium", "High", "Ultra"].indexOf(options.quality || "High"),
+  );
+  renderer.setPixelRatio(
+    Math.min(devicePixelRatio, [1, 1.25, 1.6, 2][preset]) *
+      (options.resolution || 1),
+  );
+  renderer.shadowMap.enabled = preset > 0;
+  sun.shadow.mapSize.setScalar([512, 1024, 2048, 4096][preset]);
+  size();
+  const film = lens(renderer, false, map % 2),
+    climate = atmosphere(s, sun, map);
   let cine = 0,
     target = new T.Vector3(),
     yaw,
     bank = 0;
-  if (map) {
+  if (map % 2 && map !== 5) {
     sun.color.set(0xffbd79);
     sun.intensity = 3.25;
     sun.position.set(-53, 23, -34);
   }
   let offset = sun.position.clone(),
     { props } = layout(map);
-  function draw(state, me, mode, dt, tags) {
+  function draw(state, me, mode, dt, tags, keys) {
     if (
       cam.aspect !== el.clientWidth / el.clientHeight ||
       renderer.domElement.width !==
@@ -235,9 +280,46 @@ export function scene(el, map) {
         m.root.rotation.y = -p.a;
       }
       let m = models.get(p.id);
-      m.update(p, dt, cam);
+      // Predict only the visual pose until the next authoritative snapshot.
+      const age = Math.min(
+        0.065,
+        Math.max(0, (performance.now() - state.received) / 1000),
+      );
+      if (p === me && !p.dead && !p.recovery && !p.bot && age > 0.001) {
+        const next = { ...p };
+        next.turn +=
+          (Number(!!(keys & 8)) - Number(!!(keys & 4)) - next.turn) *
+          (1 - Math.exp(-11 * age));
+        ride(next, keys, age, map, state.weather.rain, 17);
+        m.update(next, dt, cam);
+      } else m.update(p, dt, cam);
+      if (p !== me && p.special && p.bike === 0) m.root.visible = false;
       m.rider.visible = m.body.visible = true;
       if (p === me && mode === 1) m.rider.visible = false;
+    }
+    const doubles = (state.fields || []).filter((f) => f.t === 23);
+    for (const [id, m] of clones)
+      if (!doubles.some((f) => f.id === id)) {
+        m.dispose();
+        clones.delete(id);
+      }
+    for (const f of doubles) {
+      const p = state.players.find((q) => q.id === f.id);
+      if (!p) continue;
+      if (!clones.has(f.id)) clones.set(f.id, model(s, p));
+      clones.get(f.id).update(
+        {
+          ...p,
+          ...f,
+          y: elevation(f.x, f.z, map),
+          v: 12,
+          dead: 0,
+          special: 0,
+          guard: 0.5,
+        },
+        dt,
+        cam,
+      );
     }
     let own = models.get(me.id).root,
       aim = own.rotation.y;
@@ -298,16 +380,23 @@ export function scene(el, map) {
       target.copy(own.position);
       target.y = me.waterY;
     }
+    if (options.shake !== "Off")
+      cam.position.y += me.hit * 0.45 * Math.sin(performance.now() * 0.11);
     cam.lookAt(target);
     cam.rotateZ(-bank * (mode === 1 ? 0.16 : 0.042));
     cam.updateMatrixWorld();
     for (let [i, p] of state.players.entries()) {
       let tag = tags.children[i],
         v = models.get(p.id).root.position.clone();
+      if (p !== me && p.bike === 0 && p.special) {
+        tag.hidden = true;
+        continue;
+      }
       v.y += 2.21;
       let range = Math.hypot(me.x - p.x, me.z - p.z);
       if (p !== me && !p.dead && !p.recovery) {
-        tag.className = "enemy";
+        tag.className =
+          state.rule === "Teams" && p.team === me.team ? "ally" : "enemy";
         tag.dataset.range = Math.round(range) + " m";
       }
       v.project(cam);
@@ -364,15 +453,35 @@ export function scene(el, map) {
         }
       }
     });
+    state.markers = state.flags.map((f) => ({
+      ...playersPosition(f),
+      r: 4,
+      kind: f.team ? "EMP" : "Blue",
+    }));
+    function playersPosition(f) {
+      return state.players.find((p) => p.id === f.carrier) || f;
+    }
+    if (state.rule === "Race")
+      state.markers.push({
+        ...state.boxes[[0, 4, 27, 22, 12][me.gates % 5]],
+        r: 5,
+        kind: "Control",
+      });
+    if (state.ring)
+      state.markers.push({ x: 0, z: 0, y: 1, r: state.ring, kind: "EMP" });
+    scenery(state);
+    climate(state, cam, own, dt);
     fx(
       state,
       dt,
       renderer.domElement.height * cam.projectionMatrix.elements[5] * 0.5,
     );
-    film(s, cam, cam.position.distanceTo(own.position), cine);
+    if (options.post === "Off") renderer.render(s, cam);
+    else film(s, cam, cam.position.distanceTo(own.position), cine);
   }
   draw.dispose = () => {
     film.dispose();
+    clones.forEach((m) => m.dispose());
     models.forEach((m) => m.dispose());
     s.userData.stop();
     sun.shadow.dispose();

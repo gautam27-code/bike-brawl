@@ -1,6 +1,13 @@
 const { sin, cos, abs, min, max, hypot } = Math;
 export const lanes = [-56, 0, 56];
 export function vertical(z, r, map) {
+  if (map > 1)
+    return (
+      r +
+      [0, 0, 3, 14, 2, 10, 13, 8][map] *
+        sin(z * (0.041 + 0.005 * map) + r * 0.06 + map) +
+      3 * cos(z * 0.13 + map)
+    );
   return (
     r +
     (map
@@ -9,6 +16,8 @@ export function vertical(z, r, map) {
   );
 }
 export function horizontal(x, r, map) {
+  if (map > 1)
+    return r + (r ? 10 : 5) * sin(x * (0.04 + map * 0.004) + r * 0.06 + map);
   if (!r) return (map ? -1 : 1) * 6 * sin(x * 0.049);
   return (
     r + (map ? 9 * cos(x * 0.068 + r * 0.08) : 12 * sin(x * 0.058 + r * 0.044))
@@ -83,7 +92,7 @@ export function route(map) {
       )
         continue;
       let id = Math.abs(x + z) % 2;
-      place(x, z, 5.3, 11 + 2 * map + id, 10, x < 0 ? 1.57 : -1.57);
+      place(x, z, 5.3, 11 + 2 * (map % 2) + id, 10, x < 0 ? 1.57 : -1.57);
     }
   }
   for (let x of [-19, 19]) place(x, horizontal(x, 0, map), 1.25, "pier", 2);
@@ -94,7 +103,7 @@ export function route(map) {
   for (let i = 0; i < 320; i++) {
     let x = random() * 164 - 82,
       z = random() * 164 - 82;
-    let rock = i % 5 === 0,
+    let rock = map === 3 || map === 7 || i % 5 === 0,
       radius = rock ? 3.8 : 0.82;
     if (
       abs(z - river(x, map)) < 7 ||
@@ -110,12 +119,23 @@ export function route(map) {
       x,
       z,
       radius,
-      rock ? 15 + map : i % 4 === 0 ? 21 : 17 + map,
+      rock ? 15 + (map % 2) : i % 4 === 0 ? 21 : 17 + (map % 2),
       rock ? 8 : 6 + random() * 6,
       random() * 6,
     );
   }
-  return { paths, starts, ramps, props, boxes };
+  for (let z = -32; z < -15; z += 3)
+    for (let side of [-1, 1])
+      place(vertical(z, -56, map) + side * 7, z, 0.38, "post", 1);
+  return {
+    paths,
+    starts,
+    ramps,
+    props: props.filter(
+      (o) => !([2, 4].includes(map) && [15, 16, 17, 18, 21].includes(o.kind)),
+    ),
+    boxes,
+  };
 }
 export function resolveContact(p, props, map) {
   let offset = p.z - horizontal(p.x, 0, map);

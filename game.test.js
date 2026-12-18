@@ -29,8 +29,8 @@ test("sword hit, side kick, cooldown and respawn", () => {
   let g = room("123456", {}),
     p = g.add({}),
     q = g.add({});
-  Object.assign(p, { x: 10, z: 10, a: 0, item: 5, ammo: 5, keys: 16 });
-  Object.assign(q, { x: 12, z: 10, guard: 0 });
+  Object.assign(p, { x: 10, z: 10, y: 0, a: 0, item: 5, ammo: 5, keys: 16 });
+  Object.assign(q, { x: 12, z: 10, y: 0, guard: 0 });
   g.tick(0.01);
   assert.equal(q.hp, 40);
   p.keys = 64;
@@ -42,12 +42,14 @@ test("sword hit, side kick, cooldown and respawn", () => {
   assert.equal(p.score, 1);
   assert.ok(p.kick < 30);
   p.keys = 0;
-  for (let i = 0; i < 160; i++) g.tick(1 / 60);
+  for (let i = 0; i < 175; i++) g.tick(1 / 60);
+  assert.ok(q.dead > 0);
+  for (let i = 0; i < 8; i++) g.tick(1 / 60);
   assert.equal(q.hp, 100);
-  assert.ok(p.kick > 26.9);
+  assert.ok(p.kick > 26.4);
 });
 test("all abilities activate", () => {
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 24; i++) {
     let g = room("123456", {}),
       p = g.add({});
     Object.assign(p, { keys: 16, item: i, ammo: 1 });
@@ -67,11 +69,11 @@ test(
     let url = String((await once(child.stdout, "data"))[0])
       .trim()
       .replace("http://localhost", "ws://127.0.0.1");
-    async function client(mode, name, code) {
+    async function client(mode, name, code, lobby) {
       let c = new WebSocket(url);
       t.after(() => c.terminate());
       await once(c, "open");
-      c.send(JSON.stringify({ mode, name, code, time: 3, map: 1 }));
+      c.send(JSON.stringify({ mode, name, code, time: 3, map: 1, lobby }));
       let id = JSON.parse((await once(c, "message"))[0]).id;
       async function next() {
         return JSON.parse((await once(c, "message"))[0]);
@@ -91,6 +93,19 @@ test(
       d = await client("online", "D");
     assert.equal(c.state.code, d.state.code);
     assert.notEqual(a.state.code, c.state.code);
+    const host = await client("create", "Host", undefined, "Vote");
+    const guest = await client("join", "Guest", host.state.code);
+    assert.equal(guest.state.lobby, true);
+    for (const r of [host, guest]) r.c.send(String(2048 + (5 << 12)));
+    for (let i = 0; i < 3; i++) frame = await host.next();
+    assert.equal(frame.remaining, 180);
+    assert.equal(frame.players.find((p) => p.id === guest.id).vote, 5);
+    for (const r of [host, guest]) r.c.send("1024");
+    for (const r of [host, guest]) {
+      for (let i = 0; i < 3; i++) frame = await r.next();
+      assert.equal(frame.map, 5);
+      assert.equal(frame.lobby, false);
+    }
   },
 );
 
@@ -377,9 +392,9 @@ test("two thumbs can accelerate and steer while firing and release independently
   }));
   assert.deepEqual(
     buttons.map((b) => +b.dataset.key),
-    [1, 2, 32, 16, 64, 4, 8],
+    [1, 2, 256, 512, 32, 16, 64, 4, 8],
   );
-  const [gas, back, , fire, , left, right] = buttons;
+  const [gas, back, ultimate, trick, , fire, , left, right] = buttons;
   let keys = 0;
   const reset = touchControls(
     { querySelectorAll: () => buttons },
@@ -393,6 +408,11 @@ test("two thumbs can accelerate and steer while firing and release independently
   tap(right, 2);
   tap(fire, 3);
   assert.equal(keys, 25);
+  tap(ultimate, 6);
+  tap(trick, 7);
+  assert.equal(keys, 793);
+  ultimate.onpointerup({ pointerId: 6 });
+  trick.onpointerup({ pointerId: 7 });
   fire.onpointerup({ pointerId: 3 });
   right.onpointercancel({ pointerId: 2 });
   assert.equal(keys, 1);
@@ -403,4 +423,155 @@ test("two thumbs can accelerate and steer while firing and release independently
   assert.equal(keys, 6);
   reset();
   assert.equal(keys, 0);
+});
+
+test("ten signatures spend charge, last for their advertised interval and stop when jammed", async () => {
+  const { profiles } = await import("./dist/riding.js");
+  for (let bike = 0; bike < 10; bike++) {
+    const g = room("123456", { rule: "Stunt" }),
+      p = g.add({ bike });
+    Object.assign(p, { keys: 256, ult: 100, emp: 0.3 });
+    g.tick(0.01);
+    assert.equal(p.ult, 100);
+    p.emp = 0;
+    g.tick(0.01);
+    assert.equal(p.ult, 0);
+    assert.equal(p.special, profiles[bike].duration);
+    assert.equal(p.score, 3);
+    p.keys = 0;
+    for (let i = 0; i < 740; i++) g.tick(1 / 60);
+    assert.equal(p.special, 0);
+  }
+});
+test("drift, jump and close pass build charge and wet roads reduce grip", async () => {
+  const { ride, stunts } = await import("./dist/riding.js");
+  const make = () => ({
+    bike: 0,
+    a: 0,
+    v: 16,
+    turn: 1,
+    x: 0,
+    z: 0,
+    slip: 0,
+    lift: 0,
+    load: 0,
+    ult: 0,
+    flight: 0.7,
+  });
+  let a = make(),
+    b = make();
+  ride(a, 513, 0.1, 0, 0);
+  ride(b, 513, 0.1, 0, 1);
+  assert.ok(a.drift && a.v > b.v);
+  stunts(a, [], 0.1);
+  assert.ok(a.ult > 28);
+  stunts(a, [{ x: a.x + 2, z: a.z, a: Math.PI, y: (a.y = 0) }], 0.1);
+  assert.ok(a.ult > 44);
+});
+test("each course runs AI, synchronized weather, obstacles and a moving objective", async () => {
+  const { maps } = await import("./dist/world.js");
+  const layouts = new Set();
+  for (let map = 0; map < maps.length; map++) {
+    const g = room("123456", { map, rule: "Zone", level: "Expert" });
+    g.fill();
+    let start = g.state();
+    layouts.add(start.boxes[0].x);
+    for (let i = 0; i < 1860; i++) {
+      g.tick(1 / 60);
+      if (i % 30 === 0) g.state();
+    }
+    const s = g.state();
+    assert.ok(s.weather.rain > 0.9);
+    assert.equal(s.map, map);
+    assert.ok(s.obstacles.length);
+    assert.notEqual(s.zone.x, start.boxes[4].x);
+    for (const p of s.players)
+      assert.ok(Number.isFinite(p.x + p.z + p.y + p.hp + p.ult));
+  }
+  assert.equal(layouts.size, maps.length);
+});
+test("teams protect allies and reflect returns projectiles", () => {
+  const g = room("123456", { rule: "Teams" }),
+    p = g.add({}),
+    q = g.add({}),
+    ally = g.add({});
+  Object.assign(p, {
+    x: 0,
+    z: 0,
+    y: 0,
+    a: 0,
+    guard: 0,
+    keys: 16,
+    item: 5,
+    ammo: 1,
+  });
+  Object.assign(q, { x: 0, z: 5, y: 0, guard: 0 });
+  Object.assign(ally, { x: 2, z: 0, y: 0, guard: 0 });
+  g.tick(0.01);
+  assert.equal(ally.hp, 100);
+  assert.equal(q.hp, 40);
+  Object.assign(p, { cd: 0, item: 1, ammo: 1 });
+  q.reflect = 2;
+  for (let i = 0; i < 12; i++) g.tick(1 / 60);
+  assert.equal(p.hp, 0);
+  assert.equal(q.score, 1);
+});
+
+test("flag carriers return to base, race gates advance, royale eliminates without respawn", () => {
+  const flags = room("123456", { rule: "Flags" }),
+    p = flags.add({});
+  flags.tick(0.01);
+  const [home, away] = flags.state().flags;
+  for (const spot of [away, home]) {
+    p.x = spot.x;
+    p.z = spot.z;
+    p.y = spot.y;
+    flags.tick(0.01);
+  }
+  assert.equal(p.score, 5);
+  assert.equal(away.carrier, 0);
+  const race = room("123456", { rule: "Race" }),
+    r = race.add({});
+  const b = race.state().boxes[0];
+  Object.assign(r, { x: b.x, y: b.y, z: b.z });
+  race.tick(0.01);
+  assert.equal(r.gates, 1);
+  const battle = room("123456", { rule: "Royale" }),
+    a = battle.add({}),
+    v = battle.add({});
+  Object.assign(a, { x: 10, y: 0, z: 10, item: 5, keys: 16, ammo: 1 });
+  Object.assign(v, { x: 12, y: 0, z: 10, guard: 0, hp: 30 });
+  for (let i = 0; i < 500; i++) battle.tick(1 / 60);
+  assert.ok(v.out && v.dead);
+  assert.equal(battle.state().remaining, 0);
+  assert.equal(a.score, 101);
+});
+test("every map references installed models and keeps starts clear of water", async () => {
+  const { maps, layout } = await import("./dist/world.js"),
+    { submerged, elevation } = await import("./dist/routes.js");
+  for (const map of maps.keys()) {
+    const { props, starts } = layout(map);
+    assert.ok(
+      props.every(
+        (p) => !Number.isInteger(p.kind) || (p.kind >= 11 && p.kind <= 21),
+      ),
+    );
+    for (const p of starts)
+      assert.ok(!submerged({ ...p, y: elevation(p.x, p.z, map) }, map));
+  }
+});
+
+test("rejoin preserves a rider without publishing the resume key", () => {
+  const g = room("123456", {}),
+    opts = { resume: "11a4a2de-ac33-44a5-ae70-92c6aa55bec1" };
+  const a = g.add(opts);
+  a.score = 10;
+  a.keys = 7;
+  g.remove(a);
+  assert.notEqual(g.add({}).id, a.id);
+  const b = g.add(opts);
+  assert.equal(b.id, a.id);
+  assert.equal(b.score, 10);
+  assert.equal(b.keys, 0);
+  assert.ok(!JSON.stringify(g.state()).includes(opts.resume));
 });

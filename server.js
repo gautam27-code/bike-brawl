@@ -1,3 +1,4 @@
+import { snapshot } from "./dist/snapshot.js";
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { WebSocketServer } from "ws";
@@ -38,7 +39,7 @@ new WebSocketServer({ server, maxPayload: 1024 }).on("connection", (ws) => {
     try {
       let o = JSON.parse(data);
       if (p) {
-        p.tap |= o & ~p.keys & 112;
+        p.tap |= o & ~p.keys & 368;
         p.keys = o | 0;
         return;
       }
@@ -86,7 +87,7 @@ setInterval(() => {
     }
     g.tick(1 / 60);
     if (frame % 3) continue;
-    let state = g.state(),
+    let state = snapshot(g.state()),
       msg = JSON.stringify(state);
     for (let c of g.clients) if (c.bufferedAmount < 100000) c.send(msg);
     if (!state.remaining) {

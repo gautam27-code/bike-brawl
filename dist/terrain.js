@@ -130,10 +130,15 @@ export function landscape(s, map) {
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { time, warm: { value: map } },
+      uniforms: {
+        time,
+        storm: { value: 0 },
+        night: { value: 0 },
+        warm: { value: map % 2 },
+      },
       vertexShader:
         "varying vec3 d; void main(){d=position-cameraPosition;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader: `varying vec3 d;uniform float time,warm;
+      fragmentShader: `varying vec3 d;uniform float time,warm,storm,night;
 float hash(vec2 p){return fract(sin(dot(p,vec2(72.3,217.7)))*13946.423);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){vec3 n=normalize(d);vec3 sun=normalize(mix(vec3(-42.,55.,-30.),vec3(-53.,23.,-34.),warm));float dotS=max(dot(n,sun),0.);
@@ -142,7 +147,7 @@ vec3 c=mix(horizon,mix(vec3(.026,.135,.29),vec3(.087,.155,.205),warm),smoothstep
 vec2 p=n.xz/max(.11,n.y)*2.3+vec2(time*.012,time*.006);
 float cloud=noise(p)*.55+noise(p*2.2)*.24+noise(p*5.)*.14+noise(p*12.)*.07;
 c=mix(c,mix(vec3(.32,.41,.52),vec3(1.27,1.12,.93),smoothstep(.51,.76,cloud)),smoothstep(.43,.68,cloud)*smoothstep(.08,.27,n.y)*.78);
-gl_FragColor=vec4(c+vec3(1.,.77,.39)*(.66*pow(dotS,12.)+2.6*pow(dotS,320.)+12.*smoothstep(.9995,.99987,dotS)),1.);
+c=mix(c,vec3(.12,.15,.19)*(.5+cloud),storm*.91); c=mix(c,vec3(.012,.029,.074)*(.5+cloud)+.8*smoothstep(.9996,.99993,dotS),night);gl_FragColor=vec4(c+(1.-night)*(1.-storm)*vec3(1.,.77,.39)*(.66*pow(dotS,12.)+2.6*pow(dotS,320.)+12.*smoothstep(.9995,.99987,dotS)),1.);
 #include <colorspace_fragment>
 }`,
     }),
@@ -178,7 +183,7 @@ gl_FragColor=vec4(c+vec3(1.,.77,.39)*(.66*pow(dotS,12.)+2.6*pow(dotS,320.)+12.*s
       3 * Math.cos(z * 0.61) +
       1.8 * Math.sin(x * 3.14 + z * 0.78);
     let coast =
-      map *
+      Number([1, 4, 7].includes(map)) *
       T.MathUtils.smoothstep(z, 82, 125) *
       (1 - T.MathUtils.smoothstep(Math.abs(x), 70, 165));
     return (
@@ -190,12 +195,19 @@ gl_FragColor=vec4(c+vec3(1.,.77,.39)*(.66*pow(dotS,12.)+2.6*pow(dotS,320.)+12.*s
   }
   function land(x, z) {
     let h = height(x, z),
-      shade = new T.Color(map ? 0x98733c : 0x526735);
+      shade = new T.Color(
+        [
+          0x526735, 0x98733c, 0x34374b, 0xc4874e, 0x63666a, 0xd7edff, 0x255224,
+          0x392929,
+        ][map],
+      );
     let rock = Math.max(
       Math.abs(height(x + 1, z) - h),
       Math.abs(height(x, z + 1) - h),
     );
     if (rock > 0.96 || h > 27) shade.set(map ? 0xad8866 : 0x95918a);
+    if (map === 7) shade.set(0x352b2b);
+    if (map === 5 && h > 9) shade.set(0xf0f8ff);
     if (!map && h > 34 + Math.sin(x * 0.43) * 4) shade.set(0xf4f9ff);
     shade.multiplyScalar(
       0.94 + 0.25 * Math.cos(z * 0.4 + x * 0.6) + Math.random() * 0.26,
@@ -215,7 +227,7 @@ gl_FragColor=vec4(c+vec3(1.,.77,.39)*(.66*pow(dotS,12.)+2.6*pow(dotS,320.)+12.*s
   }
 
   s.userData.time = time;
-  let water = surface(time, map);
+  let water = surface(time, map % 2);
   grid(
     s,
     180,
@@ -227,13 +239,13 @@ gl_FragColor=vec4(c+vec3(1.,.77,.39)*(.66*pow(dotS,12.)+2.6*pow(dotS,320.)+12.*s
     },
     water,
   );
-  if (map)
+  if ([1, 4, 7].includes(map))
     grid(
       s,
       1,
       1,
       (i, j) => [j * 390 - 195, -2.9, 86 + i * 144, j, i],
-      surface(time, map, true),
+      surface(time, map % 2, true),
     );
   let asphalt = mat(0xffffff, {
     map: roadTexture(),
@@ -241,6 +253,8 @@ gl_FragColor=vec4(c+vec3(1.,.77,.39)*(.66*pow(dotS,12.)+2.6*pow(dotS,320.)+12.*s
     bumpMap: rough,
     bumpScale: 0.012,
   });
+  s.userData.sky = sky.material.uniforms;
+  s.userData.asphalt = asphalt;
   let steel = mat(0x8c9398, { metalness: 0.47 }),
     concrete = mat(0xa39a88),
     yellow = mat(0xe99424);
@@ -361,6 +375,7 @@ gl_FragColor=vec4(c+vec3(1.,.77,.39)*(.66*pow(dotS,12.)+2.6*pow(dotS,320.)+12.*s
   for (let o of props) {
     let { kind, x, z, size, angle } = o,
       y = elevation(x, z, map);
+    if (kind === "post") continue;
     if (kind === "pier") {
       beam(concrete, [x, y - 0.5, z], [x, y + deck(x) - 0.35, z], 2.1, 2.1);
       continue;
@@ -372,18 +387,32 @@ gl_FragColor=vec4(c+vec3(1.,.77,.39)*(.66*pow(dotS,12.)+2.6*pow(dotS,320.)+12.*s
     }
     place(kind, x, y - ([15, 16].includes(kind) ? 1.65 : 0.17), z, size, angle);
   }
-  for (let i = 0; i < 68; i++) {
+  for (let i = 0; i < ([2, 3, 4, 7].includes(map) ? 0 : 68); i++) {
     let x = -85 + (i % 17) * 10,
       z = (i % 2 ? 1 : -1) * (89 + 3 * Math.sin(i));
     if (i >= 34) [x, z] = [z, x];
     if (!map || z < 84)
-      place(17 + map, x, height(x, z) - 0.5, z, 8 + 5 * Math.cos(i * 6), i);
+      place(
+        17 + (map % 2),
+        x,
+        height(x, z) - 0.5,
+        z,
+        8 + 5 * Math.cos(i * 6),
+        i,
+      );
   }
-  for (let i = 0; i < 88; i++) {
+  for (let i = 0; i < ([2, 3, 4, 7].includes(map) ? 0 : 88); i++) {
     let x = Math.sin(i * 2.4) * (101 + (i % 9) * 2),
       z = Math.cos(i * 2.4) * (104 + (i % 8) * 2);
     if (Math.max(Math.abs(x), Math.abs(z)) < 89 || (map && z > 85)) continue;
-    place(17 + map, x, height(x, z) - 1.33, z, 9 + Math.sin(i * 2.33) * 3.4, i);
+    place(
+      17 + (map % 2),
+      x,
+      height(x, z) - 1.33,
+      z,
+      9 + Math.sin(i * 2.33) * 3.4,
+      i,
+    );
   }
   let cube = new T.BoxGeometry();
   for (let [m, poses] of blocks) {
